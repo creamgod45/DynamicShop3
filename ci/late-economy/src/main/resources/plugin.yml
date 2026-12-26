@@ -1,0 +1,7 @@
+name: LateEconomy
+version: 1.0.0
+main: dev.foila.ci.LateEconomy
+api-version: '1.21'
+folia-supported: true
+depend: [Vault]
+description: CI only. Registers a fake Vault economy after LATE_ECONOMY_DELAY_TICKS ticks (0 = in onEnable).

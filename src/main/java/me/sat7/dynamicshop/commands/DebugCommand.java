@@ -115,7 +115,8 @@ public final class DebugCommand implements TabExecutor, org.bukkit.event.Listene
                 + " / 伺服器：" + Bukkit.getName() + " " + Bukkit.getMinecraftVersion());
         msg(sender, "目前執行緒：" + Thread.currentThread().getName()
                 + " / global tick thread=" + Bukkit.isGlobalTickThread());
-        msg(sender, "經濟：" + (DynamicShop.getEconomy() == null ? "§c未連接" : DynamicShop.getEconomy().getName()));
+        String eco = me.sat7.dynamicshop.economyhook.VaultHook.describeCurrent();
+        msg(sender, "經濟：" + (eco == null ? "§c未連接（Vault 還沒有經濟提供者，Vault 貨幣的商店暫停交易）" : eco));
         msg(sender, "PlaceholderAPI：" + DynamicShop.isPapiExist);
         msg(sender, "商店數：" + ShopUtil.shopConfigFiles.size()
                 + " / 待存檔：" + ShopUtil.shopDirty.values().stream().filter(Boolean::booleanValue).count()

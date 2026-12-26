@@ -7,6 +7,7 @@ import me.sat7.dynamicshop.commands.Root;
 import me.sat7.dynamicshop.commands.Sell;
 import me.sat7.dynamicshop.constants.Constants;
 import me.sat7.dynamicshop.economyhook.JobsHook;
+import me.sat7.dynamicshop.economyhook.VaultHook;
 import me.sat7.dynamicshop.economyhook.PlayerpointHook;
 import me.sat7.dynamicshop.events.JoinQuit;
 import me.sat7.dynamicshop.events.OnChat;
@@ -32,7 +33,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -40,10 +41,13 @@ import java.util.*;
 
 public final class DynamicShop extends JavaPlugin implements Listener
 {
-    private static Economy econ = null; // 볼트에 물려있는 이코노미
+    /**
+     * 볼트에 물려있는 이코노미. 아직 등록된 제공자가 없으면 null.
+     * （Folia 版：每次向 Vault 取目前的提供者，晚註冊的經濟插件也接得上；見 {@link VaultHook}）
+     */
     public static Economy getEconomy()
     {
-        return econ;
+        return VaultHook.get();
     }
 
     public static PlayerPointsAPI ppAPI;
@@ -240,46 +244,35 @@ public final class DynamicShop extends JavaPlugin implements Listener
     }
 
     // 볼트 이코노미 초기화
+    // Folia 版：只有找不到 Vault 本體才停用。經濟提供者（例如 FoilaRPG）晚註冊也沒關係：
+    // 插件照常啟用，提供者註冊時自動接上；在那之前，用 Vault 貨幣的商店會拒絕交易並提示玩家。
     private void SetupVault()
     {
-        if (getServer().getPluginManager().getPlugin("Vault") == null)
+        Plugin vault = VaultHook.findVaultPlugin(getServer().getPluginManager());
+        if (vault == null)
         {
-            console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Disabled due to no Vault dependency found!");
+            console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " 找不到 Vault 插件（Vault 或 VaultUnlocked），DynamicShop 停用。請在 plugins 裡放支援 Folia 的 Vault 或 VaultUnlocked。");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        else
-        {
-            console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " 'Vault' Found");
-        }
+        console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " 'Vault' Found: " + vault.getName() + " " + vault.getPluginMeta().getVersion());
 
-        SetupRSP();
-    }
-
-    private int setupRspRetryCount = 0;
-    private void SetupRSP()
-    {
-        RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
-        if (rsp != null)
+        getServer().getPluginManager().registerEvents(new VaultHook(), this);
+        if (VaultHook.refresh() == null)
         {
-            econ = rsp.getProvider();
-
-            Init();
-        }
-        else
-        {
-            if(setupRspRetryCount >= 3)
+            console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Vault 目前還沒有經濟提供者，先照常啟用；提供者註冊後會自動接上。在那之前，用 Vault 貨幣的商店會拒絕交易。");
+            // 開服完成後再檢查一次；還是沒有就寫清楚原因，方便查（不停用插件）
+            DSScheduler.runGlobalLater("vault economy check", () ->
             {
-                console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Disabled due to no Vault dependency found!");
-                getServer().getPluginManager().disablePlugin(this);
-                return;
-            }
-
-            setupRspRetryCount++;
-            //console.sendMessage(Constants.DYNAMIC_SHOP_PREFIX + " Economy provider not found. Retry... " + setupRspRetryCount + "/3");
-
-            DSScheduler.runGlobalLater("vault setup", this::SetupRSP, 40L);
+                if (VaultHook.get() == null)
+                {
+                    getLogger().warning("開服後仍然沒有任何插件向 Vault 註冊經濟提供者。用 Vault 貨幣的商店會拒絕交易，直到有提供者註冊（不用重開）。"
+                            + "請確認經濟插件（例如 FoilaRPG）已啟用、沒有在維護模式，並看它的開服紀錄是否有「已向 Vault 註冊經濟提供者」。");
+                }
+            }, 20L * 30);
         }
+
+        Init();
     }
 
     private int ConvertVersionStringToNumber(String string)
@@ -677,7 +670,7 @@ public final class DynamicShop extends JavaPlugin implements Listener
         DSScheduler.cancelAll();
         RotationUtil.RotationTaskMap.clear();
 
-        if (econ != null && initialized)
+        if (initialized)
         {
             try
             {

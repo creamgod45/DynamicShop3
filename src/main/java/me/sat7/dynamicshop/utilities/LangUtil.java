@@ -454,6 +454,7 @@ public final class LangUtil
         ccLang.get().addDefault("HELP.SHOP_ENABLE", "상점을 활성화 또는 비활성화 합니다.");
 
         ccLang.get().addDefault("ERR.NO_USER_ID", "§6플레이어 uuid를 찾을 수 없습니다. 상점 이용 불가능.");
+        ccLang.get().addDefault("ERR.ECONOMY_NOT_READY", "§c서버의 경제 시스템이 아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.");
         ccLang.get().addDefault("ERR.ITEM_NOT_EXIST", "상점에 해당 아이템이 존재하지 않습니다.");
         ccLang.get().addDefault("ERR.ITEM_FORBIDDEN", "사용할 수 없는 아이템 입니다.");
         ccLang.get().addDefault("ERR.NO_PERMISSION", "§e권한이 없습니다.");
@@ -916,6 +917,7 @@ public final class LangUtil
         ccLang.get().addDefault("HELP.ITEMINFO_SIGN_NAME", "§7告示牌名稱：§3{item_signname}");
 
         ccLang.get().addDefault("ERR.NO_USER_ID", "§6找不到玩家 UUID。無法使用商店。");
+        ccLang.get().addDefault("ERR.ECONOMY_NOT_READY", "§c伺服器的經濟系統還沒準備好，請稍後再試。");
         ccLang.get().addDefault("ERR.ITEM_NOT_EXIST", "商店中沒有此物品。");
         ccLang.get().addDefault("ERR.ITEM_FORBIDDEN", "此為禁用物品。");
         ccLang.get().addDefault("ERR.NO_PERMISSION", "§e你沒有權限。");
@@ -1371,6 +1373,7 @@ public final class LangUtil
         ccLang.get().addDefault("HELP.SHOP_ENABLE", "Enables or disables the shop.");
 
         ccLang.get().addDefault("ERR.NO_USER_ID", "§6Player uuid not found. Shop unavailable.");
+        ccLang.get().addDefault("ERR.ECONOMY_NOT_READY", "§cThe server economy is not ready yet. Please try again later.");
         ccLang.get().addDefault("ERR.ITEM_NOT_EXIST", "The item does not exist in the store.");
         ccLang.get().addDefault("ERR.ITEM_FORBIDDEN", "This is a prohibited item.");
         ccLang.get().addDefault("ERR.NO_PERMISSION", "§eYou do not have permission.");

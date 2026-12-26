@@ -1,5 +1,6 @@
 package me.sat7.dynamicshop.transactions;
 
+import me.sat7.dynamicshop.economyhook.VaultHook;
 import java.util.Map;
 
 import me.sat7.dynamicshop.constants.Constants;
@@ -362,7 +363,12 @@ public final class Sell
         {
             EconomyResponse r = null;
             if (player != null)
-                r = DynamicShop.getEconomy().depositPlayer(player, priceSum);
+            {
+                Economy econ = VaultHook.require(player);
+                if (econ == null)
+                    return false;
+                r = econ.depositPlayer(player, priceSum);
+            }
 
             return r == null || r.transactionSuccess();
         }
@@ -399,7 +405,7 @@ public final class Sell
             message = DynamicShop.dsPrefix(player) + t(player, "MESSAGE.SELL_SUCCESS", !useLocalizedName)
                     .replace("{amount}", Integer.toString(actualAmount))
                     .replace("{price}", n(priceSum))
-                    .replace("{bal}", n(econ.getBalance(player)));
+                    .replace("{bal}", econ == null ? "-" : n(econ.getBalance(player)));
         }
 
         if (useLocalizedName)

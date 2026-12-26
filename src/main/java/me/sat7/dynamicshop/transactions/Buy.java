@@ -1,5 +1,6 @@
 package me.sat7.dynamicshop.transactions;
 
+import me.sat7.dynamicshop.economyhook.VaultHook;
 import me.sat7.dynamicshop.DynaShopAPI;
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.constants.Constants;
@@ -59,7 +60,9 @@ public final class Buy
         }
         else
         {
-            econ = DynamicShop.getEconomy();
+            econ = VaultHook.require(player);
+            if (econ == null)
+                return;
             playerBalance = econ.getBalance(player);
         }
 
@@ -153,7 +156,7 @@ public final class Buy
         }
         else
         {
-            r = DynamicShop.getEconomy().withdrawPlayer(player, priceSum);
+            r = econ.withdrawPlayer(player, priceSum);
             if (!r.transactionSuccess())
             {
                 player.sendMessage(String.format("An error occured: %s", r.errorMessage));
@@ -251,7 +254,7 @@ public final class Buy
             message = DynamicShop.dsPrefix(player) + t(player, "MESSAGE.BUY_SUCCESS", !useLocalizedName)
                     .replace("{amount}", Integer.toString(actualAmount))
                     .replace("{price}", n(priceSum))
-                    .replace("{bal}", n(econ.getBalance(player)));
+                    .replace("{bal}", econ == null ? "-" : n(econ.getBalance(player)));
         }
 
         if (useLocalizedName)

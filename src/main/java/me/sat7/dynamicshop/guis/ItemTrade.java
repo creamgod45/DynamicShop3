@@ -1,5 +1,7 @@
 package me.sat7.dynamicshop.guis;
 
+import net.milkbowl.vault.economy.Economy;
+import me.sat7.dynamicshop.economyhook.VaultHook;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -139,7 +141,9 @@ public final class ItemTrade extends InGameUI
                     player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "TRADE.BALANCE") + ":§f " + n(player.getTotalExperience()) + t(player, "EXP_POINTS"));
                 } else
                 {
-                    player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "TRADE.BALANCE") + ":§f " + n(DynamicShop.getEconomy().getBalance(player)));
+                    Economy econ = VaultHook.require(player);
+                    if (econ != null)
+                        player.sendMessage(DynamicShop.dsPrefix(player) + t(player, "TRADE.BALANCE") + ":§f " + n(econ.getBalance(player)));
                 }
             } else if (e.getSlot() == SELL_ONLY_TOGGLE)
             {
@@ -267,7 +271,8 @@ public final class ItemTrade extends InGameUI
         }
         else
         {
-            myBalanceString = "§f" + n(DynamicShop.getEconomy().getBalance(player));
+            Economy econ = DynamicShop.getEconomy();
+            myBalanceString = econ == null ? "§c" + t(player, "ERR.ECONOMY_NOT_READY") : "§f" + n(econ.getBalance(player));
         }
         String balStr;
         if (ShopUtil.getShopBalance(shopName) >= 0)

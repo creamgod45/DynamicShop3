@@ -1,0 +1,158 @@
+name: Folia 版編譯、開服測試、發版
+
+# feat/26.3-folia（Folia 26.3 移植版）用：
+#   1. Java 25 + Maven 編譯 DynamicShop。
+#   2. 用真的 Folia 26.3 build 31 開服，配 VaultUnlocked（provides Vault）和 CI 專用的假經濟插件 LateEconomy，
+#      測「經濟插件比 DynamicShop 晚註冊」時 DynamicShop 不會停用、會自動接上。
+#      另外拿上一版 4.1.0 跑同樣情境當對照（只記錄，不判斷成敗）。
+#   3. 測試通過、推到 feat/26.3-folia 或手動執行時建立預先發行版：
+#      build-<遞增編號>-<台北時間 YYYYMMDD-HHMM>，不用 commit 雜湊。
+# 這個 repo 是公開的，GitHub Actions 不計入私人 repo 的分鐘數。
+on:
+  push:
+    branches: ['feat/26.3-folia', 'claude/**']
+    tags-ignore: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: 編譯 DynamicShop
+        run: mvn -B -ntp clean package
+
+      - name: 版本號
+        id: version
+        run: echo "version=$(mvn -B -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)" >> "$GITHUB_OUTPUT"
+
+      - name: 編譯 CI 用假經濟插件
+        run: mvn -B -ntp -f ci/late-economy/pom.xml clean package
+
+      - name: 下載 Folia 26.3 build 31、VaultUnlocked、上一版 DynamicShop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export WORK="$RUNNER_TEMP/boot"; mkdir -p "$WORK"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          ua="DynamicShop-Folia-CI (github.com/${{ github.repository }})"
+          json=$(curl -fsSL -A "$ua" https://fill.papermc.io/v3/projects/folia/versions/26.3/builds/31)
+          url=$(echo "$json" | jq -r '.downloads["server:default"].url')
+          echo "Folia: $url"
+          curl -fsSL -A "$ua" -o "$WORK/folia.jar" "$url"
+          # VaultUnlocked：支援 Folia 的 Vault，plugin.yml 裡 provides: [Vault]
+          vurl=$(curl -fsSL -A "$ua" 'https://api.modrinth.com/v2/project/vaultunlocked/version?loaders=%5B%22folia%22%5D' \
+                 | jq -r '[.[] | select(.version_type=="release")][0].files[] | select(.primary==true) | .url' || true)
+          if [ -z "$vurl" ] || [ "$vurl" = "null" ]; then
+            gh release download --repo TheNewEconomy/VaultUnlocked --pattern '*.jar' --dir "$WORK/vu"
+            mv "$(ls "$WORK"/vu/*.jar | head -1)" "$WORK/vault.jar"
+          else
+            echo "VaultUnlocked: $vurl"
+            curl -fsSL -A "$ua" -o "$WORK/vault.jar" "$vurl"
+          fi
+          unzip -p "$WORK/vault.jar" plugin.yml | grep -E '^(name|version|provides|folia-supported)' || true
+          gh release download 4.1.0-folia-26.3 --repo "${{ github.repository }}" --pattern 'DynamicShop-4.1.0.jar' --dir "$WORK"
+          cp ci/late-economy/target/LateEconomy.jar "$WORK/"
+          cp "$(ls target/DynamicShop-*.jar | grep -v original | head -1)" "$WORK/DynamicShop-new.jar"
+
+      - name: 開服測試（新版：經濟晚 10 秒註冊）
+        run: ci/boot-test.sh new-late "$WORK/DynamicShop-new.jar" 200 | tee "$WORK/new-late.txt"
+
+      - name: 開服測試（新版：經濟跟著插件啟用註冊）
+        run: ci/boot-test.sh new-now "$WORK/DynamicShop-new.jar" 0 | tee "$WORK/new-now.txt"
+
+      - name: 對照（上一版 4.1.0：經濟晚 10 秒註冊）
+        run: ci/boot-test.sh old-late "$WORK/DynamicShop-4.1.0.jar" 200 | tee "$WORK/old-late.txt"
+
+      - name: 對照（上一版 4.1.0：經濟跟著插件啟用註冊）
+        run: ci/boot-test.sh old-now "$WORK/DynamicShop-4.1.0.jar" 0 | tee "$WORK/old-now.txt"
+
+      - name: 判斷新版結果
+        run: |
+          set -u
+          fail=0
+          for s in new-late new-now; do
+            log="$WORK/run-$s/server.log"
+            if ! grep -q 'Done (' "$log"; then echo "::error::$s：伺服器沒有開服完成"; fail=1; fi
+            if grep -q 'Disabling DynamicShop' "$log" && ! grep -q 'Stopping server' <(grep -B200 'Disabling DynamicShop' "$log" | head -200); then
+              echo "::error::$s：DynamicShop 在關服前就停用了"; fail=1
+            fi
+            if grep -q 'Disabled due to no Vault\|找不到 Vault 插件' "$log"; then echo "::error::$s：出現找不到 Vault"; fail=1; fi
+            if ! grep -q '已接上 Vault 經濟提供者：LateEconomy' "$log"; then echo "::error::$s：DynamicShop 沒接上經濟提供者"; fail=1; fi
+            if ! grep -q '\[DShop\] Enabled!' "$log"; then echo "::error::$s：DynamicShop 沒有啟用完成"; fail=1; fi
+          done
+          grep -q 'CI-CHECK after register: DynamicShop economy = LateEconomy' "$WORK/run-new-late/server.log" \
+            || { echo "::error::new-late：註冊後 DynamicShop.getEconomy() 不是 LateEconomy"; fail=1; }
+          {
+            echo '### 開服測試'
+            for s in new-late new-now old-late old-now; do
+              echo "#### $s"
+              echo '```'
+              grep -E 'DShop|CI-CHECK|經濟|Disabling DynamicShop' "$WORK/run-$s/server.log" | head -30
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
+
+      - name: 保存開服紀錄
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-logs
+          path: ${{ env.WORK }}/run-*/server.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DynamicShop-jar
+          path: ${{ env.WORK }}/DynamicShop-new.jar
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/feat/26.3-folia'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DynamicShop-jar
+          path: dist
+
+      - name: 建立預先發行版
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA::7}"
+          build="${{ github.run_number }}"
+          stamp="$(TZ=Asia/Taipei date +%Y%m%d-%H%M)"
+          tag="build-${build}-${stamp}"
+          jar="dist/DynamicShop-${VERSION}-build-${build}-${stamp}.jar"
+          mv dist/DynamicShop-new.jar "$jar"
+          notes="DynamicShop ${VERSION} Folia 26.3 build ${build}（${stamp} 台北時間）：${BRANCH} 分支的 ${short}。
+          需要 Folia 26.3、Java 25、Vault 或 VaultUnlocked。CI 已用 Folia 26.3 build 31 開服測過。"
+          gh release create "$tag" "$jar" --prerelease --target "$GITHUB_SHA" \
+            --title "DynamicShop ${VERSION} build ${build} (${stamp})" --notes "$notes"
+          echo "### 預先發行版 ${tag}" >> "$GITHUB_STEP_SUMMARY"

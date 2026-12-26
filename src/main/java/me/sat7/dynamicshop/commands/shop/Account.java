@@ -1,5 +1,6 @@
 package me.sat7.dynamicshop.commands.shop;
 
+import me.sat7.dynamicshop.economyhook.VaultHook;
 import me.sat7.dynamicshop.DynamicShop;
 import me.sat7.dynamicshop.commands.DSCMD;
 import me.sat7.dynamicshop.commands.Shop;
@@ -252,7 +253,9 @@ public class Account extends DSCMD
                         }
                         else
                         {
-                            Economy econ = DynamicShop.getEconomy();
+                            Economy econ = VaultHook.require(sender);
+                            if (econ == null)
+                                return;
                             EconomyResponse er = econ.depositPlayer(target, amount);
 
                             if (er.transactionSuccess())
